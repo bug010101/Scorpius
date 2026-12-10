@@ -28,8 +28,10 @@ pub enum TokenKind {
     CharLiteral(char),  // 'a', 'b'等字符
     //操作符
     Equal, // =
-    // 分号
+    
     Semicolon, // ;
+    Dot, // .
+
     // 算数运算符
     Plus, // +
     Minus, // -
@@ -48,7 +50,6 @@ pub enum TokenKind {
     // 逻辑运算符
     AndAnd, // &&
     OrOr, // ||
-    Bang, // !
 
     // 其他分隔符
     LeftParen, // (
@@ -56,6 +57,11 @@ pub enum TokenKind {
     LeftBrace, // {
     RightBrace, // }
     Comma, // ,
+
+    // 位运算符
+    And, // &
+    Or, // |
+    Bang, // !
 }
 
 #[derive(Debug, PartialEq)]

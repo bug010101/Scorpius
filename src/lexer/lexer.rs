@@ -22,6 +22,14 @@ impl<'a> Lexer<'a> {
     fn peek(&self) -> Option<char> {
         self.source[self.position..].chars().next()
     }
+    
+    /// 查看下一个字符
+    fn peek_next(&self) -> Option<char> {
+        let mut chars = self.source[self.position..].chars();
+        chars.next()?;
+        chars.next()
+    }
+    
     /// 往后移动一个字符（不是字节），并返回移动前到移动后之间的字符
     fn advance(&mut self) -> Option<char> {
         let ch = self.peek()?;
@@ -95,8 +103,7 @@ impl<'a> Lexer<'a> {
         }
         // 读取小数部分
         if self.peek() == Some('.') {
-            let is_next_digit = self.source[self.position + 1 ..]
-                .chars().next().is_some_and(|ch| ch.is_ascii_digit());
+            let is_next_digit = self.peek_next().is_some_and(|ch| ch.is_ascii_digit());
             // 如果小数点后面是数字
             if is_next_digit {
                 self.advance(); // 往后跳一个
@@ -138,7 +145,7 @@ impl<'a> Lexer<'a> {
                 self.advance();
                 return TokenKind::StringLiteral(text.to_string());
             },
-            None => panic!("Undetermined char!"),
+            None => panic!("Unterminated string literal"),
             Some(_) => unreachable!(),
         }
     }
@@ -160,59 +167,148 @@ impl<'a> Lexer<'a> {
         }
     }
 
+    /// 单行注释扫描
+    fn skip_line_comment(&mut self) {
+        while let Some(ch) = self.peek() {
+            if ch == '\n' {
+                break;
+            }
+            self.advance();
+        }
+    }
+
+    /// 多行注释扫描
+    fn skip_block_comment(&mut self) {
+        loop {
+            // /* */
+            match self.advance() {
+                Some('*') => {
+                    if self.peek() == Some('/') {
+                        self.advance();
+                        return;
+                    }
+                },
+                Some(_) => {},
+                None => panic!("Unterminated block comment"),
+            }
+        }
+    }
+
     /// 扫描完整token\
     /// 跳过空格并判断是标识符，数字，还是操作符等
     fn scan_token(&mut self) -> Option<Token> {
-        // 跳过空格
-        self.skip_whitespace();
-        if self.is_at_end() {
-            return None;
+        loop {
+            // 跳过空格
+            self.skip_whitespace();
+            if self.is_at_end() {
+                return None;
+            }
+            // 找到第一个ch
+            let start = self.position;
+            let ch = self.advance()?;
+            
+            // 匹配
+            let kind = match ch {
+                ch if Self::is_identifier_start(ch) => {
+                    self.scan_identifier(start)
+                },
+                ch if ch.is_ascii_digit() => {
+                    self.scan_number(start)
+                },
+                ch if ch == '"' => {
+                    self.scan_string(start)
+                },
+                ch if ch == '\'' => {
+                    self.scan_char()
+                },
+                '(' => TokenKind::LeftParen,
+                ')' => TokenKind::RightParen,
+                '{' => TokenKind::LeftBrace,
+                '}' => TokenKind::RightBrace,
+                ',' => TokenKind::Comma,
+                ';' => TokenKind::Semicolon,
+
+                '+' => TokenKind::Plus,
+                '-' => TokenKind::Minus,
+                '*' => TokenKind::Star,
+                '/' => {
+                    match self.peek() {
+                        Some('*') => {
+                            self.advance();
+                            self.skip_block_comment();
+                            continue;
+                        },
+                        Some('/') => {
+                            self.advance();
+                            self.skip_line_comment();
+                            continue;
+                        },
+                        _ => TokenKind::Slash,
+                    }
+                },
+                '%' => TokenKind::Percent,
+
+                '=' => {
+                    if self.peek() == Some('=') {
+                        self.advance();
+                        TokenKind::EqualEqual
+                    } else {
+                        TokenKind::Equal
+                    }
+                },
+                '>' => {
+                    if self.peek() == Some('=') {
+                        self.advance();
+                        TokenKind::GreaterEqual
+                    } else {
+                        TokenKind::Greater
+                    }
+                },
+                '<' => {
+                    if self.peek() == Some('=') {
+                        self.advance();
+                        TokenKind::LessEqual
+                    } else {
+                        TokenKind::Less
+                    }
+                },
+                '!' => {
+                    if self.peek() == Some('=') {
+                        self.advance();
+                        TokenKind::BangEqual
+                    } else {
+                        TokenKind::Bang
+                    }
+                },
+                '&' => {
+                    if self.peek() == Some('&') {
+                        self.advance();
+                        TokenKind::AndAnd
+                    } else {
+                        TokenKind::And
+                    }
+                },
+                '|' => {
+                    if self.peek() == Some('|') {
+                        self.advance();
+                        TokenKind::OrOr
+                    } else {
+                        TokenKind::Or
+                    }
+                },
+                '.' => {
+                    TokenKind::Dot
+                },
+                _ => {
+                    panic!("Unexpected character: {}", ch);
+                } 
+            };
+            // 返回token
+            return Some(Token { kind, span: Span {
+                start,
+                end: self.position
+            } });
         }
-        // 找到第一个ch
-        let start = self.position;
-        let ch = self.advance()?;
-        
-        // 匹配
-        let kind = match ch {
-            ch if Self::is_identifier_start(ch) => {
-                self.scan_identifier(start)
-            },
-            ch if ch.is_ascii_digit() => {
-                self.scan_number(start)
-            },
-            ch if ch == '"' => {
-                self.scan_string(start)
-            },
-            ch if ch == '\'' => {
-                self.scan_char()
-            } 
-           '(' => TokenKind::LeftParen,
-            ')' => TokenKind::RightParen,
-            '{' => TokenKind::LeftBrace,
-            '}' => TokenKind::RightBrace,
-            ',' => TokenKind::Comma,
-            ';' => TokenKind::Semicolon,
-
-            '+' => TokenKind::Plus,
-            '-' => TokenKind::Minus,
-            '*' => TokenKind::Star,
-            '/' => TokenKind::Slash,
-            '%' => TokenKind::Percent,
-
-            '=' => TokenKind::Equal,
-            '>' => TokenKind::Greater,
-            '<' => TokenKind::Less,
-            '!' => TokenKind::Bang,
-
-            _ => {
-                panic!("Unexpected character: {}", ch);
-            } 
-        };
-        // 返回token
-        Some(Token { kind, span: Span {
-            start,
-            end: self.position
-        } })
     }
 
     pub fn scan_all(&mut self) -> Vec<Token> {

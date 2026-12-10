@@ -36,6 +36,28 @@ fn test_number() {
     assert_eq!(tokens[2].kind, TokenKind::Integer(343));
 }
 
+
+#[test]
+fn test_number_edge_cases() {
+    let mut lexer = Lexer::new("123 45.67 89.");
+
+    let tokens = lexer.scan_all();
+
+    let expected = vec![
+        TokenKind::Integer(123),
+        TokenKind::FloatLiteral(45.67),
+        TokenKind::Integer(89),
+        TokenKind::Dot,
+    ];
+
+    let actual: Vec<TokenKind> = tokens
+        .into_iter()
+        .map(|token| token.kind)
+        .collect();
+
+    assert_eq!(actual, expected);
+}
+
 #[test]
 fn test_token() {
     let source = "int age = 5;";
@@ -77,6 +99,15 @@ fn test_token_span() {
 }
 
 #[test]
+fn test_unicode_span() {
+    let mut lexer = Lexer::new("'中'");
+    let tokens = lexer.scan_all();
+    println!("{:?}", tokens[0].kind);
+    assert_eq!(tokens[0].span.start, 0);
+    assert_eq!(tokens[0].span.end, 5);
+}
+
+#[test]
 fn test_string_literal() {
     let source = r#""hello" "SCORPIUS" "缺陷""#;
     let mut lexer = Lexer::new(source);
@@ -86,16 +117,140 @@ fn test_string_literal() {
 
     assert_eq!(
         tokens[0].kind,
-        TokenKind::StringLiteral(r#""hello""#.to_string())
+        TokenKind::StringLiteral("hello".to_string())
     );
 
     assert_eq!(
         tokens[1].kind,
-        TokenKind::StringLiteral(r#""SCORPIUS""#.to_string())
+        TokenKind::StringLiteral("SCORPIUS".to_string())
     );
 
     assert_eq!(
         tokens[2].kind,
-        TokenKind::StringLiteral(r#""缺陷""#.to_string())
+        TokenKind::StringLiteral("缺陷".to_string())
     );
 }
+
+#[test]
+#[should_panic(expected = "Unterminated string literal")]
+fn test_unterminated_string() {
+    let mut lexer = Lexer::new("\"hello");
+    lexer.scan_all();
+}
+
+#[test]
+fn test_char_literal() {
+    let mut lexer = Lexer::new("'a' '中'");
+    let tokens = lexer.scan_all();
+
+    assert_eq!(tokens[0].kind, TokenKind::CharLiteral('a'));
+    assert_eq!(tokens[1].kind, TokenKind::CharLiteral('中'));
+}
+
+#[test]
+fn test_operators() {
+    let mut lexer = Lexer::new("= == ! != < <= > >= & && | ||");
+
+    let tokens = lexer.scan_all();
+
+    let expected = vec![
+        TokenKind::Equal,
+        TokenKind::EqualEqual,
+        TokenKind::Bang,
+        TokenKind::BangEqual,
+        TokenKind::Less,
+        TokenKind::LessEqual,
+        TokenKind::Greater,
+        TokenKind::GreaterEqual,
+        TokenKind::And,
+        TokenKind::AndAnd,
+        TokenKind::Or,
+        TokenKind::OrOr,
+    ];
+
+    let actual: Vec<TokenKind> = tokens
+        .into_iter()
+        .map(|token| token.kind)
+        .collect();
+
+    assert_eq!(actual, expected);
+}
+
+
+#[test]
+fn test_line_comment() {
+    let mut lexer = Lexer::new("int a; // this is a comment\nint b;");
+
+    let tokens = lexer.scan_all();
+
+    let expected = vec![
+        TokenKind::Int,
+        TokenKind::Identifier("a".to_string()),
+        TokenKind::Semicolon,
+        TokenKind::Int,
+        TokenKind::Identifier("b".to_string()),
+        TokenKind::Semicolon,
+    ];
+
+    let actual: Vec<TokenKind> = tokens
+        .into_iter()
+        .map(|token| token.kind)
+        .collect();
+
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_block_comment() {
+    let mut lexer = Lexer::new("int a; /* this is a comment\nint b;*/");
+
+    let tokens = lexer.scan_all();
+
+    let expected = vec![
+        TokenKind::Int,
+        TokenKind::Identifier("a".to_string()),
+        TokenKind::Semicolon,
+        // TokenKind::Int,
+        // TokenKind::Identifier("b".to_string()),
+        // TokenKind::Semicolon,
+    ];
+
+    let actual: Vec<TokenKind> = tokens
+        .into_iter()
+        .map(|token| token.kind)
+        .collect();
+
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn test_block_comment_then_code() {
+    let mut lexer = Lexer::new("int a; /* comment */ int b;");
+
+    let tokens = lexer.scan_all();
+
+    let expected = vec![
+        TokenKind::Int,
+        TokenKind::Identifier("a".to_string()),
+        TokenKind::Semicolon,
+        TokenKind::Int,
+        TokenKind::Identifier("b".to_string()),
+        TokenKind::Semicolon,
+    ];
+
+    let actual: Vec<TokenKind> = tokens
+        .into_iter()
+        .map(|token| token.kind)
+        .collect();
+
+    assert_eq!(actual, expected);
+}
+
+#[test]
+#[should_panic(expected = "Unterminated block comment")]
+fn test_unterminated_block_comment() {
+    let mut lexer = Lexer::new("int a; /* comment*");
+    lexer.scan_all();
+}
+
+
