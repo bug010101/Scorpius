@@ -1,9 +1,11 @@
 use crate::core::span::Span;
+use crate::diagnostics::diagnostic::{Severity, Diagnostic, DiagnosticKind};
 use crate::lexer::token::Token;
 use crate::lexer::token::TokenKind;
 pub struct Lexer<'a> {
    source: &'a str,
    position: usize, 
+   diagnostics: Vec<Diagnostic>,
 }
 
 impl<'a> Lexer<'a> {
@@ -11,7 +13,8 @@ impl<'a> Lexer<'a> {
     pub fn new(source: &'a str) -> Self {
         Self {
             source,
-            position: 0
+            position: 0,
+            diagnostics: Vec::new(),
         }
     }
     /// 判断当前是否扫描到最后了
@@ -300,8 +303,18 @@ impl<'a> Lexer<'a> {
                     TokenKind::Dot
                 },
                 _ => {
-                    panic!("Unexpected character: {}", ch);
-                } 
+                    self.diagnostics.push(Diagnostic { 
+                        kind: DiagnosticKind::LexicalError,
+                        severity: Severity::Error,
+                        code: "E0001",
+                        message: format!("Unexpected character: {}", ch),
+                        span: Span {
+                            start,
+                            end: self.position,
+                        }  
+                    });
+                    continue;
+                }
             };
             // 返回token
             return Some(Token { kind, span: Span {
@@ -311,13 +324,11 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    pub fn scan_all(&mut self) -> Vec<Token> {
+    pub fn scan_all(&mut self) -> (Vec<Token>, Vec<Diagnostic>) {
         let mut tokens: Vec<Token> = Vec::new();
         while let Some(token) = self.scan_token() {
             tokens.push(token);
         }
-        tokens
-    } 
-
-
+        (tokens, std::mem::take(&mut self.diagnostics)) // take返回原来的值，并给原来的值赋予一个默认值，方便继续使用
+    }
 }
